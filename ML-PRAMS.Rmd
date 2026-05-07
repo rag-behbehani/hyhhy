@@ -1,0 +1,202 @@
+---
+title: "MachineLearning"
+output: html_document
+date: "2026-02-05"
+---
+
+
+```{r}
+setwd("/Users/raghadbehbehani/Desktop")
+```
+
+
+```{r}
+library(magrittr)
+library(recipes)
+library(MachineShop)
+library(tidyverse)
+```
+
+```{r}
+PRAMS_RAW_Machine <- read.csv(file.choose())
+```
+
+
+```{r}
+#train_indices <- sample(nrow(PRAMS_RAW_Machine), nrow(PRAMS_RAW_Machine) * 2 / 3)
+#trainset <- PRAMS_RAW_Machine[train_indices, ]
+#testset <- PRAMS_RAW_Machine[-train_indices, ]
+
+P_df <- PRAMS_RAW_Machine %>% filter(!is.na(DDS_SAFE8))
+
+P_df$DDS_SAFE8<- as.factor(P_df$DDS_SAFE8)
+table(P_df$DDS_SAFE8)
+control <- CVControl(folds = 10, seed = 123)
+```
+
+
+```{r}
+PRAMS_recipe <- recipe( DDS_SAFE8 ~ DDS_CARE + DPH_RACEETH + DDS_INS + MAT_AGE_NAPHSIS + INCOME8 
+             + DPH_MARRIED ,data = P_df) %>%
+    step_naomit(DDS_SAFE8)%>%
+    role_case(stratum = DDS_SAFE8) %>%
+    check_missing(DDS_SAFE8) %>%
+    step_naomit(all_predictors())%>%
+    step_nzv(all_predictors()) %>%
+    step_corr(all_numeric(), -all_outcomes(), threshold = 0.9) %>%
+    step_impute_knn(all_predictors()) %>%
+    step_dummy(all_nominal(), -all_outcomes())
+```
+
+
+```{r}
+control <- CVControl(folds = 10, seed = 123)
+```
+
+
+```{r}
+modeltuned <- TunedModel (GLMModel)
+PRAMS_fit<- fit(PRAMS_recipe, model=modeltuned)  
+summary(PRAMS_fit) 
+
+PRAMS_res<- resample(PRAMS_recipe, model=modeltuned, control=control)  
+summary(PRAMS_res)
+```
+
+
+```{r}
+tuned_model <- as.MLModel(PRAMS_fit)
+tuned_model
+
+summary(tuned_model)
+plot(tuned_model, type = "l")
+```
+
+
+
+
+```{r}
+install.packages("glmnet")
+model <- TunedModel(GLMNetModel, grid = 10)
+Elas_fit <- fit(PRAMS_recipe, model = model)
+Elas_res <- resample(PRAMS_recipe, model = model, control = control)
+summary(Elas_res)
+
+tuned_model <- as.MLModel(Elas_fit)
+plot(tuned_model, type = "l")
+```
+
+
+
+```{r}
+model1 <- TunedModel(GLMNetModel(alpha = 0), grid = 10)
+ridge_fit <- fit(PRAMS_recipe, model = model1)
+ridge_res <- resample(PRAMS_recipe, model = model1, control = control)
+summary(ridge_res)
+```
+
+
+
+```{r}
+model2 <- TunedModel(GLMNetModel(alpha = 1), grid = 10)
+lasso_fit <- fit(PRAMS_recipe, model = model2)
+lasso_res <- resample(PRAMS_recipe, model = model2, control = control)
+summary(lasso_res)
+
+```
+
+
+```{r}
+res <- c(ElasticNet = Elas_res, Ridge = ridge_res, Lasso = lasso_res)
+summary(res)
+```
+
+```{r}
+install.packages("partykit")
+install.packages("tree")
+library(partykit)
+library(tree)
+library(rpart)
+library(nnet)
+```
+
+```{r}
+modelfit0 <- fit(PRAMS_recipe, model = TreeModel(minsize = 10))
+
+##plot of the tree before prunning 
+x11(width = 11, height = 6)
+par(mar = c(1, 1, 1, 1))
+plot(modelfit0)
+text(modelfit0, col = "blue", cex = 0.85)
+savePlot("FigCART0.pdf", type = "pdf")
+
+## Summary of fitted model before pruning
+summary(modelfit0)
+```
+
+
+```{r}
+install.packages("adabag")
+install.packages("gbm")
+install.packages("randomForest")
+library(adabag)
+library(gbm)
+library(MachineShop)
+library(randomForest)
+library(recipes)
+library(doParallel)
+```
+
+```{r}
+ada_fit <- fit(PRAMS_recipe, model = AdaBoostModel)
+
+ada_res <- resample(PRAMS_recipe, model = AdaBoostModel,
+                    control = control)
+summary(ada_res)
+
+pred <- predict(ada_fit)
+head(pred)
+
+
+confusion(ada_res)
+```
+
+
+```{r}
+modelT<-TunedModel(AdaBoostModel)
+ada_fit <- fit(PRAMS_recipe, model = modelT)
+
+ada_res <- resample(PRAMS_recipe, model = modelT,
+                    control = control)
+summary(ada_res)
+
+pred <- predict(ada_fit)
+head(pred)
+```
+
+
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE)
+```
+
+## R Markdown
+
+This is an R Markdown document. Markdown is a simple formatting syntax for authoring HTML, PDF, and MS Word documents. For more details on using R Markdown see <http://rmarkdown.rstudio.com>.
+
+When you click the **Knit** button a document will be generated that includes both content as well as the output of any embedded R code chunks within the document. You can embed an R code chunk like this:
+
+```{r cars}
+summary(cars)
+```
+
+## Including Plots
+
+You can also embed plots, for example:
+
+```{r pressure, echo=FALSE}
+plot(pressure)
+```
+
+Note that the `echo = FALSE` parameter was added to the code chunk to prevent printing of the R code that generated the plot.
